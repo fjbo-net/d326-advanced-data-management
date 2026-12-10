@@ -650,3 +650,31 @@ To verify the definition, provision the database with [`.\scripts\setup-db.bat`]
 ``` batch
 psql -U postgres -d dvdrental -c "\d report_summary"
 ```
+
+#### Verification
+
+The table is verified against the design above by [`./scripts/sql/tests/test-summary-table.sql`](./scripts/sql/tests/test-summary-table.sql). The script leaves the database unchanged: the parts that write to `report_summary` run inside a transaction that ends with `ROLLBACK`, which also restores any rows the table already held. It has four parts:
+
+| Part | What it checks |
+|------|----------------|
+| 1. Structure | Every field exists with the documented name, data type, length, precision and scale (`numeric(5,2)` for `share_of_city_rentals`) and nullability; the table has exactly the 11 documented fields; no field is nullable; the table and every field have a `COMMENT`. |
+| 2. Constraints | The primary key `pk_report_summary` covers the grain `(city_id, category_id)` in that order, each of the six check constraints exists on its documented field, and there are no foreign keys. |
+| 3. Behaviour | Valid rows (two categories of one city, two cities that share a name, the lower bounds of every measure, a share of `0.00` and of `100.00`, maximum-length values) are accepted, and a share with three decimals is stored rounded to two. Invalid rows are rejected with the expected error: a duplicate city and category, a `rental_count` or `category_rank` of `0`, a `city_rental_total` below `rental_count`, a share below `0` or above `100`, more distinct customers or outstanding rentals than rentals, `NULL` in each field, and values longer than the field. |
+| 4. Compatibility | The real data is aggregated through the full [JOIN path](#full-join-path) of the source tables, with `COUNT`, `DENSE_RANK` and a share computed with `100.0`, and inserted into the table. There must be one row per city and category with rentals and no duplicate grain; `rental_count` and `outstanding_rentals` must add up to the rentals and the unreturned rentals of the source data; cities sharing a name must stay separate; each city's `city_rental_total` and `category_rank` must reconcile with its rental counts; and each city's shares must add up to `100.00` within a rounding tolerance of `0.10`. A sample of the leading category of the ten busiest cities is shown. |
+
+To run the tests:
+
+1. Provision the functions and the tables with [`.\scripts\setup-db.bat`](#database-provisioning). The test script expects them to exist already.
+0. From the root of the repository, run the test script:
+
+	``` batch
+	psql -U postgres -d dvdrental -P pager=off -f .\scripts\sql\tests\test-summary-table.sql
+	```
+
+	- To keep a copy of the results send the output to a file with `-o`:
+
+		``` batch
+		psql -U postgres -d dvdrental -P pager=off -f .\scripts\sql\tests\test-summary-table.sql -o .\data-analysis\evidence\test-summary-table-results.txt
+		```
+
+0. Review the output: every check reports `PASS` or `FAIL` in its `result` column. All of them should report `PASS`.

@@ -34,6 +34,7 @@ CREATE TABLE report_detailed (
     rental_status   character varying(20)           NOT NULL,
     city_id         integer                         NOT NULL,
     city            character varying(50)           NOT NULL,
+    category_id     integer                         NOT NULL,
     category_name   character varying(25)           NOT NULL,
     film_title      character varying(255)          NOT NULL,
     customer_id     smallint                        NOT NULL,
@@ -68,6 +69,9 @@ COMMENT ON COLUMN report_detailed.city_id IS
 
 COMMENT ON COLUMN report_detailed.city IS
     'City of the customer who made the rental; the geographic dimension of the report.';
+
+COMMENT ON COLUMN report_detailed.category_id IS
+    'Identifier of the film category; maps the rental to its row in `report_summary` together with the city.';
 
 COMMENT ON COLUMN report_detailed.category_name IS
     'Film category of the rental; the value counted and ranked per city.';

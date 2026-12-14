@@ -574,7 +574,9 @@ The detailed table is created by [`./scripts/sql/create-detailed-table.sql`](./s
 | `rental_date` | `timestamp without time zone` | No |
 | `return_date` | `timestamp without time zone` | **Yes** |
 | `rental_status` | `character varying(20)` | No |
+| `city_id` | `integer` | No |
 | `city` | `character varying(50)` | No |
+| `category_id` | `integer` | No |
 | `category_name` | `character varying(25)` | No |
 | `film_title` | `character varying(255)` | No |
 | `customer_id` | `smallint` | No |
@@ -584,6 +586,7 @@ The detailed table is created by [`./scripts/sql/create-detailed-table.sql`](./s
 - The data types are those documented under [Detailed Table](#detailed-table).
 - `return_date` is the only field that allows `NULL`: it is empty while a copy has not been returned.
 - `rental_id` is the primary key, so each rental event appears in the table once.
+- `city_id` and `category_id` are carried next to `city` and `category_name`, in the same order as in the summary table. Since city names are not unique, they are what maps each rental to the row of `report_summary` it is counted in.
 - `rental_status` is limited to the output of `fn_rental_status` by `CHECK (rental_status IN ('Returned', 'Outstanding'))`. It and `customer_name` receive the output of `fn_rental_status` and `fn_customer_name`, and their types match the return types of those functions.
 - There are no foreign keys to the source tables, since the report table is a denormalized snapshot of them.
 - Every table and column carries a `COMMENT` describing its business purpose, visible with `\d+ report_detailed`.

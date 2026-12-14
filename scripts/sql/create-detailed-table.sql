@@ -9,6 +9,10 @@
 --     * `rental_status` and `customer_name` hold the output of the
 --       transformation functions `fn_rental_status` and
 --       `fn_customer_name` (see `create-transform-function.sql`).
+--     * `city_id` and `category_id` are carried next to `city` and
+--       `category_name`, as in `report_summary`: city names are not
+--       unique, so only the identifiers map a rental to the summary row
+--       it is counted in.
 --     * No foreign keys point to the source tables, since the report
 --       table is a denormalized snapshot of them.
 --
@@ -32,7 +36,9 @@ CREATE TABLE report_detailed (
     rental_date     timestamp without time zone     NOT NULL,
     return_date     timestamp without time zone,
     rental_status   character varying(20)           NOT NULL,
+    city_id         integer                         NOT NULL,
     city            character varying(50)           NOT NULL,
+    category_id     integer                         NOT NULL,
     category_name   character varying(25)           NOT NULL,
     film_title      character varying(255)          NOT NULL,
     customer_id     smallint                        NOT NULL,
@@ -62,8 +68,14 @@ COMMENT ON COLUMN report_detailed.return_date IS
 COMMENT ON COLUMN report_detailed.rental_status IS
     'Completion state of the rental (Returned or Outstanding), from `fn_rental_status`.';
 
+COMMENT ON COLUMN report_detailed.city_id IS
+    'Identifier of the customer''s city; maps the rental to its row in `report_summary`, since different cities can share a name.';
+
 COMMENT ON COLUMN report_detailed.city IS
     'City of the customer who made the rental; the geographic dimension of the report.';
+
+COMMENT ON COLUMN report_detailed.category_id IS
+    'Identifier of the film category; maps the rental to its row in `report_summary` together with the city.';
 
 COMMENT ON COLUMN report_detailed.category_name IS
     'Film category of the rental; the value counted and ranked per city.';

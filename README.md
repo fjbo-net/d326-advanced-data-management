@@ -287,8 +287,8 @@ rental
 | Table | Data Provided for the Detailed Table | Data Provided for the Summary Table |
 |-------|--------------------------------------|-------------------------------------|
 | `rental` | One row per rental event (`rental_id`, `rental_date`) | The rows counted to find the category with the most rentals in each city |
-| `category` | The category `name` of each rental | The category being ranked within each city |
-| `city` | The `city` of the customer who made each rental | The city used to group the rentals |
+| `category` | The `category_id` and category `name` of each rental | The category (`category_id`, `name`) being ranked within each city |
+| `city` | The `city_id` and `city` of the customer who made each rental | The city (`city_id`, `city`) used to group the rentals |
 | `inventory` | Connects each rental to a film (`film_id`) | Connects each rental to a film so it can be assigned a category |
 | `film_category` | Maps each rented film to its category | Assigns each counted rental to a category |
 | `customer` | Identifies who made each rental (`customer_id`) | Connects each counted rental to a customer address |
@@ -311,12 +311,14 @@ The detailed table is the most granular section of the report: **one row per ren
 | 2 | `rental_date` | `timestamp without time zone` | `rental.rental_date` | The moment the rental occurred. Allows the report to be filtered or trended over a period, so a category's popularity can be evaluated for a specific season, quarter or year rather than over the whole history. |
 | 3 | `return_date` | `timestamp without time zone` (nullable) | `rental.return_date` | The moment the copy was returned. `NULL` when the copy has not come back yet. Source value for the transformed `rental_status` field. |
 | 4 | `rental_status` | `character varying(20)` — **transformed** | Derived from `rental.return_date` | Human-readable completion state of the rental (`Returned` / `Outstanding`). Replaces a `NULL` timestamp, which is meaningless to a nontechnical reader, with an explicit business label. See [Field Transformation](#field-transformation). |
-| 5 | `city` | `character varying(50)` | `city.city` | The geographic dimension of the business question. Identifies the city of the customer who made the rental and is the name shown for each city the summary table groups by. |
-| 6 | `category_name` | `character varying(25)` | `category.name` | The category dimension of the business question (e.g. Action, Comedy, Sports). This is the value being counted and ranked per city in the summary table. |
-| 7 | `film_title` | `character varying(255)` | `film.title` | The specific film that was rented. Lets an analyst see *which* titles are driving a category's popularity in a city, which is the level of detail needed to make a stocking decision. |
-| 8 | `customer_id` | `smallint` | `rental.customer_id` | Identifies the customer behind each rental. Supports per-customer drill-down and makes it possible to tell a category driven by many customers from one driven by a single heavy renter. |
-| 9 | `customer_name` | `character varying(91)` — **transformed** | Derived from `customer.first_name` and `customer.last_name` | The customer's full name as a single readable value, so stakeholders are not asked to mentally join two columns. See [Field Transformation](#field-transformation). |
-| 10 | `store_id` | `smallint` | `inventory.store_id` | The branch that supplied the rented copy. Enables the report to be read per branch, which is where an inventory decision is ultimately acted on. |
+| 5 | `city_id` | `integer` | `city.city_id` | Identifies the city of the customer who made the rental. City names are not unique (the `city` table holds two cities named `London`), so this identifier, not the name, maps each rental to the row of the summary table it is counted in. |
+| 6 | `city` | `character varying(50)` | `city.city` | The geographic dimension of the business question. The name of the city of the customer who made the rental, shown for each city the summary table groups by. |
+| 7 | `category_id` | `integer` | `category.category_id` | Identifies the category of the rented film. Together with `city_id`, it maps each rental to the row of the summary table it is counted in, so a summary figure can be traced to its rentals by key instead of by a text match. |
+| 8 | `category_name` | `character varying(25)` | `category.name` | The category dimension of the business question (e.g. Action, Comedy, Sports). This is the value being counted and ranked per city in the summary table. |
+| 9 | `film_title` | `character varying(255)` | `film.title` | The specific film that was rented. Lets an analyst see *which* titles are driving a category's popularity in a city, which is the level of detail needed to make a stocking decision. |
+| 10 | `customer_id` | `smallint` | `rental.customer_id` | Identifies the customer behind each rental. Supports per-customer drill-down and makes it possible to tell a category driven by many customers from one driven by a single heavy renter. |
+| 11 | `customer_name` | `character varying(91)` — **transformed** | Derived from `customer.first_name` and `customer.last_name` | The customer's full name as a single readable value, so stakeholders are not asked to mentally join two columns. See [Field Transformation](#field-transformation). |
+| 12 | `store_id` | `smallint` | `inventory.store_id` | The branch that supplied the rented copy. Enables the report to be read per branch, which is where an inventory decision is ultimately acted on. |
 
 #### Data Types
 
@@ -324,9 +326,9 @@ The detailed table draws on four kinds of data. Every type below is the native P
 
 | Kind of Data | Fields | PostgreSQL Type | Notes |
 |--------------|--------|-----------------|-------|
-| Numeric identifiers | `rental_id`, `customer_id`, `store_id` | `integer`, `smallint` | Whole numbers used as keys, never as measures. `rental_id` is an `integer`; `customer_id` and `store_id` are `smallint` in the source schema. They are never summed — only counted or used to join. |
+| Numeric identifiers | `rental_id`, `city_id`, `category_id`, `customer_id`, `store_id` | `integer`, `smallint` | Whole numbers used as keys, never as measures. `rental_id`, `city_id` and `category_id` are `integer`; `customer_id` and `store_id` are `smallint` in the source schema. `city_id` and `category_id` take the type of the primary keys they are read from, `city.city_id` and `category.category_id`, the same type as in the summary table. They are never summed — only counted or used to join. |
 | Date and time values | `rental_date`, `return_date` | `timestamp without time zone` | Microsecond-precision timestamps with no time zone offset. `return_date` is the only nullable field in the table, which is why it is transformed before being shown. |
-| Descriptive text | `city`, `category_name`, `film_title` | `character varying(50)`, `character varying(25)`, `character varying(255)` | Variable-length strings carrying the labels a nontechnical reader actually reads. These are the grouping dimensions of the report, so they are shown as names rather than as the underlying surrogate keys. |
+| Descriptive text | `city`, `category_name`, `film_title` | `character varying(50)`, `character varying(25)`, `character varying(255)` | Variable-length strings carrying the labels a nontechnical reader actually reads. `city` and `category_name` label the grouping dimensions of the report, so they are carried next to the `city_id` and `category_id` keys and shown as names rather than as numbers. |
 | Derived text | `rental_status`, `customer_name` | `character varying(20)`, `character varying(91)` | Produced at query time by user-defined functions rather than read from a column. `character varying(91)` accommodates the longest possible full name: two `character varying(45)` names plus a separating space. |
 
 No numeric measures appear in the detailed table. The report's single measure — the rental count — is a product of aggregation and therefore belongs to the summary table, not to the row-level detail.
@@ -572,7 +574,9 @@ The detailed table is created by [`./scripts/sql/create-detailed-table.sql`](./s
 | `rental_date` | `timestamp without time zone` | No |
 | `return_date` | `timestamp without time zone` | **Yes** |
 | `rental_status` | `character varying(20)` | No |
+| `city_id` | `integer` | No |
 | `city` | `character varying(50)` | No |
+| `category_id` | `integer` | No |
 | `category_name` | `character varying(25)` | No |
 | `film_title` | `character varying(255)` | No |
 | `customer_id` | `smallint` | No |
@@ -582,6 +586,7 @@ The detailed table is created by [`./scripts/sql/create-detailed-table.sql`](./s
 - The data types are those documented under [Detailed Table](#detailed-table).
 - `return_date` is the only field that allows `NULL`: it is empty while a copy has not been returned.
 - `rental_id` is the primary key, so each rental event appears in the table once.
+- `city_id` and `category_id` are carried next to `city` and `category_name`, in the same order as in the summary table. Since city names are not unique, they are what maps each rental to the row of `report_summary` it is counted in.
 - `rental_status` is limited to the output of `fn_rental_status` by `CHECK (rental_status IN ('Returned', 'Outstanding'))`. It and `customer_name` receive the output of `fn_rental_status` and `fn_customer_name`, and their types match the return types of those functions.
 - There are no foreign keys to the source tables, since the report table is a denormalized snapshot of them.
 - Every table and column carries a `COMMENT` describing its business purpose, visible with `\d+ report_detailed`.

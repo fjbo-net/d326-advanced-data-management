@@ -70,12 +70,14 @@ FROM (
         (2,  'rental_date',   'timestamp without time zone',  NULL,          'NO'),
         (3,  'return_date',   'timestamp without time zone',  NULL,          'YES'),
         (4,  'rental_status', 'character varying',            20,            'NO'),
-        (5,  'city',          'character varying',            50,            'NO'),
-        (6,  'category_name', 'character varying',            25,            'NO'),
-        (7,  'film_title',    'character varying',            255,           'NO'),
-        (8,  'customer_id',   'smallint',                     NULL,          'NO'),
-        (9,  'customer_name', 'character varying',            91,            'NO'),
-        (10, 'store_id',      'smallint',                     NULL,          'NO')
+        (5,  'city_id',       'integer',                      NULL,          'NO'),
+        (6,  'city',          'character varying',            50,            'NO'),
+        (7,  'category_id',   'integer',                      NULL,          'NO'),
+        (8,  'category_name', 'character varying',            25,            'NO'),
+        (9,  'film_title',    'character varying',            255,           'NO'),
+        (10, 'customer_id',   'smallint',                     NULL,          'NO'),
+        (11, 'customer_name', 'character varying',            91,            'NO'),
+        (12, 'store_id',      'smallint',                     NULL,          'NO')
 ) AS e (position, field, data_type, max_length, nullable)
     LEFT JOIN information_schema.columns AS a
         ON a.table_schema = 'public'
@@ -87,9 +89,9 @@ ORDER BY e.position;
 
 -- The table has exactly the documented fields, no more and no fewer.
 SELECT
-    'Table has exactly 10 fields' AS test_case,
+    'Table has exactly 12 fields' AS test_case,
     COUNT(*) AS actual_fields,
-    CASE WHEN COUNT(*) = 10 THEN 'PASS' ELSE 'FAIL' END AS result
+    CASE WHEN COUNT(*) = 12 THEN 'PASS' ELSE 'FAIL' END AS result
 
 FROM information_schema.columns
 WHERE table_schema = 'public'
@@ -117,7 +119,7 @@ SELECT
     COUNT(*) AS fields_checked,
     COUNT(*) FILTER (WHERE d.description IS NULL) AS failures,
     CASE
-        WHEN COUNT(*) = 10 AND COUNT(*) FILTER (WHERE d.description IS NULL) = 0 THEN 'PASS'
+        WHEN COUNT(*) = 12 AND COUNT(*) FILTER (WHERE d.description IS NULL) = 0 THEN 'PASS'
         ELSE 'FAIL'
     END AS result
 

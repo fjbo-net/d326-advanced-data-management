@@ -18,7 +18,9 @@
 --                        than the field) are rejected.
 --     4. Compatibility   The real data of the source tables, transformed
 --                        by `fn_rental_status` and `fn_customer_name`,
---                        is inserted into the table.
+--                        is inserted into the table, and each stored
+--                        `city_id` and `category_id` agrees with the
+--                        stored name.
 --
 -- Parts 3 and 4 write to the table, so everything runs inside a
 -- transaction that ends with `ROLLBACK`: nothing is kept, and any rows
@@ -508,6 +510,43 @@ SELECT
 FROM report_detailed AS d
     INNER JOIN customer AS c
         ON c.customer_id = d.customer_id;
+
+
+-- Each stored `city_id` is a city of the source data with the stored
+-- name. `LEFT JOIN` makes an identifier with no city count as a failure.
+SELECT
+    'city_id matches city' AS test_case,
+    COUNT(*) AS rows_checked,
+    COUNT(*) FILTER (WHERE ci.city IS DISTINCT FROM d.city) AS failures,
+    CASE
+        WHEN COUNT(*) > 0
+            AND COUNT(*) FILTER (WHERE ci.city IS DISTINCT FROM d.city) = 0
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS result
+
+FROM report_detailed AS d
+    LEFT JOIN city AS ci
+        ON ci.city_id = d.city_id;
+
+
+-- Each stored `category_id` is a category of the source data with the
+-- stored name. `LEFT JOIN` makes an identifier with no category count as
+-- a failure.
+SELECT
+    'category_id matches category_name' AS test_case,
+    COUNT(*) AS rows_checked,
+    COUNT(*) FILTER (WHERE cat.name IS DISTINCT FROM d.category_name) AS failures,
+    CASE
+        WHEN COUNT(*) > 0
+            AND COUNT(*) FILTER (WHERE cat.name IS DISTINCT FROM d.category_name) = 0
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS result
+
+FROM report_detailed AS d
+    LEFT JOIN category AS cat
+        ON cat.category_id = d.category_id;
 
 
 -- A sample of the stored rows, outstanding rentals first.

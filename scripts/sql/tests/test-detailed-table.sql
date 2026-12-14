@@ -288,6 +288,11 @@ FROM (
     SELECT 'Largest smallint ids', 4,
         r || '{"rental_id": -4, "customer_id": 32767, "store_id": 32767}'::jsonb
     FROM base_row
+
+    UNION ALL
+    SELECT 'Different city_id sharing the city name', 5,
+        r || '{"rental_id": -5, "city_id": -2}'::jsonb
+    FROM base_row
 ) AS t
     CROSS JOIN LATERAL (SELECT pg_temp.try_insert(t.new_row) AS actual) AS x
 
@@ -369,12 +374,12 @@ FROM (
 ORDER BY t.n;
 
 
--- Only the four valid rows were kept, so every rejected row left no
+-- Only the five valid rows were kept, so every rejected row left no
 -- trace behind.
 SELECT
     'Rejected rows were not stored' AS test_case,
     COUNT(*) AS rows_in_table,
-    CASE WHEN COUNT(*) = 4 THEN 'PASS' ELSE 'FAIL' END AS result
+    CASE WHEN COUNT(*) = 5 THEN 'PASS' ELSE 'FAIL' END AS result
 
 FROM report_detailed;
 

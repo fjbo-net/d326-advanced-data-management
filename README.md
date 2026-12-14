@@ -799,3 +799,36 @@ The join to `film_category` is the only one that relies on the data rather than 
 	``` batch
 	psql -U postgres -d dvdrental -c "SELECT (SELECT COUNT(*) FROM report_detailed) AS report_detailed_rows, (SELECT COUNT(*) FROM rental) AS rental_rows;"
 	```
+
+### Verification
+
+The extraction query is verified by [`./scripts/sql/tests/test-raw-data-extraction.sql`](./scripts/sql/tests/test-raw-data-extraction.sql). The script runs `extract-raw-data.sql` itself with `\ir`, so the query that is tested is the delivered script and not a copy of it. Everything runs inside a transaction that ends with `ROLLBACK`, so the extracted rows are not kept and any rows `report_detailed` already held are restored. A last check, after the rollback, compares the table with a checksum taken before the test, which confirms that the database is left unchanged and that the extraction script commits nothing on its own. The script has six parts:
+
+| Part | What it checks |
+|------|----------------|
+| 1. Source assumptions | The six joins that follow a foreign key (`rental` → `inventory`, `inventory` → `film`, `film_category` → `category`, `rental` → `customer`, `customer` → `address` and `address` → `city`) join on a `NOT NULL` column that has that foreign key, as stated in [Why the `INNER JOIN`s Lose No Rentals](#why-the-inner-joins-lose-no-rentals). Every rented film has exactly one category, which is the one assumption that relies on the data rather than on the schema. |
+| 2. Extraction | `report_detailed` is emptied and `extract-raw-data.sql` is run, with `\timing` reporting the duration of the extraction. A sample of 10 extracted rows is shown, outstanding rentals first. |
+| 3. Completeness | The table holds one row per rental: its row count equals that of `rental`, no `rental_id` of `rental` is missing from the table, and no row of the table is absent from `rental`. |
+| 4. Accuracy | Each extracted row is looked up in the source tables by its `rental_id`, and each of the ten fields read as is must equal the column listed in [Field Sources](#field-sources). A `NULL` `return_date` must be `NULL` on both sides. |
+| 5. Transformations | `rental_status` and `customer_name` must equal `fn_rental_status` and `fn_customer_name` applied to the source columns of the same rental. The `Outstanding` and `Returned` rows must number exactly the unreturned and the returned rentals of `rental`, and both must be above zero. |
+| 6. Report readiness | The rentals counted per `city_id`, per `category_id` and per `city_id` and `category_id` pair, the grain of the summary table, must reconcile with the same counts taken from the source tables, so two cities that share a name are compared separately. A preview of the answer to the business question, the leading category of the ten busiest cities, is computed from the extracted rows alone. |
+
+To run the tests:
+
+1. Provision the functions and the tables with [`.\scripts\setup-db.bat`](#database-provisioning). The test script expects them to exist already.
+0. From the root of the repository, run the test script:
+
+	``` batch
+	psql -U postgres -d dvdrental -P pager=off -f .\scripts\sql\tests\test-raw-data-extraction.sql
+	```
+
+	- `\ir` finds `extract-raw-data.sql` relative to the directory of the test script, not to the current directory, so the test script can also be run from another directory by giving its full path.
+	- To keep a copy of the results, redirect the output to a file. Redirection is used instead of `-o` because `-o` only captures query results and would leave the `Time:` line of `\timing` on the console. `2>&1` also captures any error.
+
+		``` batch
+		psql -U postgres -d dvdrental -P pager=off -f .\scripts\sql\tests\test-raw-data-extraction.sql > .\data-analysis\evidence\test-raw-data-extraction-results.txt 2>&1
+		```
+
+0. Review the output:
+	- Every check reports `PASS` or `FAIL` in its `result` column. All of them should report `PASS`.
+	- `INSERT 0` followed by the number of rentals shows that the extraction ran, and the `Time:` line after it is the duration of the extraction.

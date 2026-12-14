@@ -9,6 +9,10 @@
 --     * `rental_status` and `customer_name` hold the output of the
 --       transformation functions `fn_rental_status` and
 --       `fn_customer_name` (see `create-transform-function.sql`).
+--     * `city_id` and `category_id` are carried next to `city` and
+--       `category_name`, as in `report_summary`: city names are not
+--       unique, so only the identifiers map a rental to the summary row
+--       it is counted in.
 --     * No foreign keys point to the source tables, since the report
 --       table is a denormalized snapshot of them.
 --

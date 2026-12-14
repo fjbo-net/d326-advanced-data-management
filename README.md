@@ -683,3 +683,119 @@ To run the tests:
 		```
 
 0. Review the output: every check reports `PASS` or `FAIL` in its `result` column. All of them should report `PASS`.
+
+
+## Data Extraction
+
+The SQL query that extracts the raw data needed for the detailed section of the report from the DVD Rental source tables.
+
+### Extraction Query
+
+The raw data is extracted by [`./scripts/sql/extract-raw-data.sql`](./scripts/sql/extract-raw-data.sql): a single `INSERT INTO report_detailed ... SELECT` statement that reads every rental through the [full JOIN path](#full-join-path) of the source tables and stores it as one row of the [detailed table](#detailed-table-1). All 12 fields of `report_detailed` are filled, the identifiers `city_id` and `category_id` included. The two transformed fields are produced by calling the [transformation functions](#transformation-functions) from the `SELECT` list, so each value is transformed as it is extracted and the table never holds an untransformed status or name.
+
+``` sql
+INSERT INTO report_detailed (
+    rental_id,
+    rental_date,
+    return_date,
+    rental_status,
+    city_id,
+    city,
+    category_id,
+    category_name,
+    film_title,
+    customer_id,
+    customer_name,
+    store_id
+)
+SELECT
+    r.rental_id,
+    r.rental_date,
+    r.return_date,
+    fn_rental_status(r.return_date) AS rental_status,
+    ci.city_id,
+    ci.city,
+    cat.category_id,
+    cat.name AS category_name,
+    f.title AS film_title,
+    r.customer_id,
+    fn_customer_name(c.first_name, c.last_name) AS customer_name,
+    i.store_id
+
+FROM rental AS r
+    INNER JOIN inventory AS i
+        ON i.inventory_id = r.inventory_id
+    INNER JOIN film AS f
+        ON f.film_id = i.film_id
+    INNER JOIN film_category AS fc
+        ON fc.film_id = i.film_id
+    INNER JOIN category AS cat
+        ON cat.category_id = fc.category_id
+    INNER JOIN customer AS c
+        ON c.customer_id = r.customer_id
+    INNER JOIN address AS a
+        ON a.address_id = c.address_id
+    INNER JOIN city AS ci
+        ON ci.city_id = a.city_id;
+```
+
+The script has no `BEGIN` or `COMMIT` of its own. Run on its own with `psql`, the statement is committed as soon as it succeeds. The stored procedure of the report and the tests can run the same statement inside their own transaction, next to the statement that empties the table, so the table is either refreshed completely or left as it was.
+
+#### Field Sources
+
+| # | Field | Source | Extraction |
+|---|-------|--------|------------|
+| 1 | `rental_id` | `rental.rental_id` | Read as is |
+| 2 | `rental_date` | `rental.rental_date` | Read as is |
+| 3 | `return_date` | `rental.return_date` | Read as is; `NULL` while the copy has not been returned |
+| 4 | `rental_status` | `rental.return_date` | **Transformed** by `fn_rental_status(r.return_date)` |
+| 5 | `city_id` | `city.city_id` | Read as is |
+| 6 | `city` | `city.city` | Read as is |
+| 7 | `category_id` | `category.category_id` | Read as is |
+| 8 | `category_name` | `category.name` | Read as is, renamed |
+| 9 | `film_title` | `film.title` | Read as is, renamed |
+| 10 | `customer_id` | `rental.customer_id` | Read as is |
+| 11 | `customer_name` | `customer.first_name`, `customer.last_name` | **Transformed** by `fn_customer_name(c.first_name, c.last_name)` |
+| 12 | `store_id` | `inventory.store_id` | Read as is |
+
+Every source column has the type of the field it fills, and the two transformed fields have the return types of their functions, so no value is cast on its way into the table.
+
+#### Why the `INNER JOIN`s Lose No Rentals
+
+An `INNER JOIN` drops a row that has no match on the other side of the join, and repeats a row that has several. The query therefore produces exactly one row per rental only if each rental finds exactly one match in every joined table, which the DVD Rental schema and data guarantee:
+
+| Join | Why each rental finds exactly one match |
+|------|-----------------------------------------|
+| `rental` → `inventory` | `rental.inventory_id` is `NOT NULL` and a foreign key to `inventory.inventory_id`: every rental is of a copy that exists. |
+| `inventory` → `film` | `inventory.film_id` is `NOT NULL` and a foreign key to `film.film_id`: every copy is of a film that exists. |
+| `inventory` → `film_category` | The one join that does not follow a foreign key in this direction: `film_category` refers to `film`, not the other way round, and its primary key (`film_id`, `category_id`) would allow a film with no category or with several. In the sample database every film has exactly one category. |
+| `film_category` → `category` | `film_category.category_id` is `NOT NULL` and a foreign key to `category.category_id`: every category assigned to a film exists. |
+| `rental` → `customer` | `rental.customer_id` is `NOT NULL` and a foreign key to `customer.customer_id`: every rental was made by a customer that exists. |
+| `customer` → `address` | `customer.address_id` is `NOT NULL` and a foreign key to `address.address_id`: every customer has an address. |
+| `address` → `city` | `address.city_id` is `NOT NULL` and a foreign key to `city.city_id`: every address is in a city. |
+
+`NOT NULL` guarantees there is always a value to look up, the foreign key guarantees the row it refers to exists, and since every foreign key refers to a primary key, that row is the only match.
+
+The join to `film_category` is the only one that relies on the data rather than on the schema, and both of the ways it could go wrong are still caught. A film with several categories would repeat its rentals, which the primary key on `rental_id` rejects, so the insert fails instead of counting a rental twice. A film with no category would drop its rentals, which the row count check below reveals.
+
+#### Running the Query
+
+1. Provision the functions and the tables with [`.\scripts\setup-db.bat`](#database-provisioning). The query expects them to exist and `report_detailed` to be empty, as it is right after provisioning.
+0. From the root of the repository, run the script:
+
+	``` batch
+	psql -U postgres -d dvdrental -f .\scripts\sql\extract-raw-data.sql
+	```
+
+	- `psql` reports `INSERT 0` followed by the number of rows inserted.
+	- The script is not safe to run twice in a row: every rental is already in the table after the first run, so a second run is rejected by the primary key on `rental_id` and inserts nothing. To run it again, empty the table first:
+
+		``` batch
+		psql -U postgres -d dvdrental -c "TRUNCATE report_detailed;"
+		```
+
+0. Check that the table holds one row per rental: the row count of `report_detailed` must equal that of `rental`.
+
+	``` batch
+	psql -U postgres -d dvdrental -c "SELECT (SELECT COUNT(*) FROM report_detailed) AS report_detailed_rows, (SELECT COUNT(*) FROM rental) AS rental_rows;"
+	```

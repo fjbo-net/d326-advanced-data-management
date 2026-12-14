@@ -112,6 +112,17 @@ IF ERRORLEVEL 1 (
 :: Clone repository
 ECHO.
 ECHO [6/8] Cloning repository into '%LocalRepo%'...
+IF NOT EXIST "%Git%" (
+	ECHO ERROR: Git was not found at "%Git%".
+	GOTO :CLEANUP_ERROR
+)
+IF NOT EXIST "%DevDirectory%\" (
+	MKDIR "%DevDirectory%"
+	IF ERRORLEVEL 1 (
+		ECHO ERROR: Failed to create directory "%DevDirectory%".
+		GOTO :CLEANUP_ERROR
+	)
+)
 "%Git%" clone --quiet %RepoGitUrl% "%LocalRepo%"
 IF ERRORLEVEL 1 (
 	ECHO ERROR: Failed to clone repository.

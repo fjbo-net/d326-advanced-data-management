@@ -603,10 +603,10 @@ The table is verified against the design above by [`./scripts/sql/tests/test-det
 
 | Part | What it checks |
 |------|----------------|
-| 1. Structure | Every field exists with the documented name, data type, length and nullability; the table has exactly the 10 documented fields; `return_date` is the only nullable field; every field has a `COMMENT`. |
+| 1. Structure | Every field exists with the documented name, data type, length and nullability; the table has exactly the 12 documented fields, including the identifiers `city_id` and `category_id`; `return_date` is the only nullable field; every field has a `COMMENT`. |
 | 2. Constraints | The primary key `pk_report_detailed` covers `rental_id` alone, the check constraint `ck_report_detailed_rental_status` limits `rental_status` to `Returned` and `Outstanding`, and there are no foreign keys. |
-| 3. Behaviour | Valid rows (returned, outstanding with `NULL` `return_date`, maximum-length values) are accepted. Invalid rows are rejected with the expected error: duplicate `rental_id`, `NULL` in each required field, unknown `rental_status`, and values longer than the field. |
-| 4. Compatibility | One row per rental is inserted through the full [JOIN path](#full-join-path) of the source tables, with `fn_rental_status` and `fn_customer_name` in the `SELECT` list. The row count must equal the number of rentals, and the stored status and customer name must agree with the source data. A sample of 10 rows is shown. |
+| 3. Behaviour | Valid rows (returned, outstanding with `NULL` `return_date`, maximum-length values, two rentals in cities that share a name but not a `city_id`) are accepted. Invalid rows are rejected with the expected error: duplicate `rental_id`, `NULL` in each required field (`city_id` and `category_id` included), unknown `rental_status`, and values longer than the field. |
+| 4. Compatibility | One row per rental is inserted through the full [JOIN path](#full-join-path) of the source tables, with `city_id` and `category_id` next to their names and `fn_rental_status` and `fn_customer_name` in the `SELECT` list. The row count must equal the number of rentals; the stored status and customer name must agree with the source data; and each stored `city_id` and `category_id` must identify, in the source tables, the city and category with the stored `city` and `category_name`. A sample of 10 rows is shown. |
 
 To run the tests:
 

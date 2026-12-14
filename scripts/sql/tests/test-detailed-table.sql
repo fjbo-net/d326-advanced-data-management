@@ -18,7 +18,9 @@
 --                        than the field) are rejected.
 --     4. Compatibility   The real data of the source tables, transformed
 --                        by `fn_rental_status` and `fn_customer_name`,
---                        is inserted into the table.
+--                        is inserted into the table, and each stored
+--                        `city_id` and `category_id` agrees with the
+--                        stored name.
 --
 -- Parts 3 and 4 write to the table, so everything runs inside a
 -- transaction that ends with `ROLLBACK`: nothing is kept, and any rows
@@ -70,12 +72,14 @@ FROM (
         (2,  'rental_date',   'timestamp without time zone',  NULL,          'NO'),
         (3,  'return_date',   'timestamp without time zone',  NULL,          'YES'),
         (4,  'rental_status', 'character varying',            20,            'NO'),
-        (5,  'city',          'character varying',            50,            'NO'),
-        (6,  'category_name', 'character varying',            25,            'NO'),
-        (7,  'film_title',    'character varying',            255,           'NO'),
-        (8,  'customer_id',   'smallint',                     NULL,          'NO'),
-        (9,  'customer_name', 'character varying',            91,            'NO'),
-        (10, 'store_id',      'smallint',                     NULL,          'NO')
+        (5,  'city_id',       'integer',                      NULL,          'NO'),
+        (6,  'city',          'character varying',            50,            'NO'),
+        (7,  'category_id',   'integer',                      NULL,          'NO'),
+        (8,  'category_name', 'character varying',            25,            'NO'),
+        (9,  'film_title',    'character varying',            255,           'NO'),
+        (10, 'customer_id',   'smallint',                     NULL,          'NO'),
+        (11, 'customer_name', 'character varying',            91,            'NO'),
+        (12, 'store_id',      'smallint',                     NULL,          'NO')
 ) AS e (position, field, data_type, max_length, nullable)
     LEFT JOIN information_schema.columns AS a
         ON a.table_schema = 'public'
@@ -87,9 +91,9 @@ ORDER BY e.position;
 
 -- The table has exactly the documented fields, no more and no fewer.
 SELECT
-    'Table has exactly 10 fields' AS test_case,
+    'Table has exactly 12 fields' AS test_case,
     COUNT(*) AS actual_fields,
-    CASE WHEN COUNT(*) = 10 THEN 'PASS' ELSE 'FAIL' END AS result
+    CASE WHEN COUNT(*) = 12 THEN 'PASS' ELSE 'FAIL' END AS result
 
 FROM information_schema.columns
 WHERE table_schema = 'public'
@@ -117,7 +121,7 @@ SELECT
     COUNT(*) AS fields_checked,
     COUNT(*) FILTER (WHERE d.description IS NULL) AS failures,
     CASE
-        WHEN COUNT(*) = 10 AND COUNT(*) FILTER (WHERE d.description IS NULL) = 0 THEN 'PASS'
+        WHEN COUNT(*) = 12 AND COUNT(*) FILTER (WHERE d.description IS NULL) = 0 THEN 'PASS'
         ELSE 'FAIL'
     END AS result
 
@@ -204,7 +208,9 @@ WHERE conrelid = to_regclass('public.report_detailed')
 -- `try_insert` inserts one row, given as JSON, and returns `OK` or the
 -- SQLSTATE of the error. The error is caught so a rejected row is
 -- reported instead of aborting the script, and only that insert is
--- undone. Rows with negative `rental_id` cannot collide with real data.
+-- undone. Rows with negative `rental_id` cannot collide with real data,
+-- and negative `city_id` and `category_id` belong to no real city or
+-- category.
 --
 --     23505  unique_violation
 --     23502  not_null_violation
@@ -241,7 +247,9 @@ SELECT
         'rental_date',   '2005-05-24 22:53:30',
         'return_date',   '2005-05-26 22:04:30',
         'rental_status', 'Returned',
+        'city_id',       -1,
         'city',          'Lethbridge',
+        'category_id',   -1,
         'category_name', 'Action',
         'film_title',    'ACADEMY DINOSAUR',
         'customer_id',   1,
@@ -281,6 +289,11 @@ FROM (
     UNION ALL
     SELECT 'Largest smallint ids', 4,
         r || '{"rental_id": -4, "customer_id": 32767, "store_id": 32767}'::jsonb
+    FROM base_row
+
+    UNION ALL
+    SELECT 'Different city_id sharing the city name', 5,
+        r || '{"rental_id": -5, "city_id": -2}'::jsonb
     FROM base_row
 ) AS t
     CROSS JOIN LATERAL (SELECT pg_temp.try_insert(t.new_row) AS actual) AS x
@@ -326,14 +339,16 @@ FROM (
     FROM base_row
         CROSS JOIN (
             VALUES
-                (1, 'rental_date'),
-                (2, 'rental_status'),
-                (3, 'city'),
-                (4, 'category_name'),
-                (5, 'film_title'),
-                (6, 'customer_id'),
-                (7, 'customer_name'),
-                (8, 'store_id')
+                (1,  'rental_date'),
+                (2,  'rental_status'),
+                (3,  'city_id'),
+                (4,  'city'),
+                (5,  'category_id'),
+                (6,  'category_name'),
+                (7,  'film_title'),
+                (8,  'customer_id'),
+                (9,  'customer_name'),
+                (10, 'store_id')
         ) AS f (position, field)
 
     UNION ALL
@@ -361,12 +376,12 @@ FROM (
 ORDER BY t.n;
 
 
--- Only the four valid rows were kept, so every rejected row left no
+-- Only the five valid rows were kept, so every rejected row left no
 -- trace behind.
 SELECT
     'Rejected rows were not stored' AS test_case,
     COUNT(*) AS rows_in_table,
-    CASE WHEN COUNT(*) = 4 THEN 'PASS' ELSE 'FAIL' END AS result
+    CASE WHEN COUNT(*) = 5 THEN 'PASS' ELSE 'FAIL' END AS result
 
 FROM report_detailed;
 
@@ -387,7 +402,9 @@ INSERT INTO report_detailed (
     rental_date,
     return_date,
     rental_status,
+    city_id,
     city,
+    category_id,
     category_name,
     film_title,
     customer_id,
@@ -399,7 +416,9 @@ SELECT
     r.rental_date,
     r.return_date,
     fn_rental_status(r.return_date),
+    ci.city_id,
     ci.city,
+    cat.category_id,
     cat.name,
     f.title,
     c.customer_id,
@@ -491,6 +510,43 @@ SELECT
 FROM report_detailed AS d
     INNER JOIN customer AS c
         ON c.customer_id = d.customer_id;
+
+
+-- Each stored `city_id` is a city of the source data with the stored
+-- name. `LEFT JOIN` makes an identifier with no city count as a failure.
+SELECT
+    'city_id matches city' AS test_case,
+    COUNT(*) AS rows_checked,
+    COUNT(*) FILTER (WHERE ci.city IS DISTINCT FROM d.city) AS failures,
+    CASE
+        WHEN COUNT(*) > 0
+            AND COUNT(*) FILTER (WHERE ci.city IS DISTINCT FROM d.city) = 0
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS result
+
+FROM report_detailed AS d
+    LEFT JOIN city AS ci
+        ON ci.city_id = d.city_id;
+
+
+-- Each stored `category_id` is a category of the source data with the
+-- stored name. `LEFT JOIN` makes an identifier with no category count as
+-- a failure.
+SELECT
+    'category_id matches category_name' AS test_case,
+    COUNT(*) AS rows_checked,
+    COUNT(*) FILTER (WHERE cat.name IS DISTINCT FROM d.category_name) AS failures,
+    CASE
+        WHEN COUNT(*) > 0
+            AND COUNT(*) FILTER (WHERE cat.name IS DISTINCT FROM d.category_name) = 0
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS result
+
+FROM report_detailed AS d
+    LEFT JOIN category AS cat
+        ON cat.category_id = d.category_id;
 
 
 -- A sample of the stored rows, outstanding rentals first.

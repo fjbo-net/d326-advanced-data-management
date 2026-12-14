@@ -206,7 +206,9 @@ WHERE conrelid = to_regclass('public.report_detailed')
 -- `try_insert` inserts one row, given as JSON, and returns `OK` or the
 -- SQLSTATE of the error. The error is caught so a rejected row is
 -- reported instead of aborting the script, and only that insert is
--- undone. Rows with negative `rental_id` cannot collide with real data.
+-- undone. Rows with negative `rental_id` cannot collide with real data,
+-- and negative `city_id` and `category_id` belong to no real city or
+-- category.
 --
 --     23505  unique_violation
 --     23502  not_null_violation
@@ -243,7 +245,9 @@ SELECT
         'rental_date',   '2005-05-24 22:53:30',
         'return_date',   '2005-05-26 22:04:30',
         'rental_status', 'Returned',
+        'city_id',       -1,
         'city',          'Lethbridge',
+        'category_id',   -1,
         'category_name', 'Action',
         'film_title',    'ACADEMY DINOSAUR',
         'customer_id',   1,
@@ -328,14 +332,16 @@ FROM (
     FROM base_row
         CROSS JOIN (
             VALUES
-                (1, 'rental_date'),
-                (2, 'rental_status'),
-                (3, 'city'),
-                (4, 'category_name'),
-                (5, 'film_title'),
-                (6, 'customer_id'),
-                (7, 'customer_name'),
-                (8, 'store_id')
+                (1,  'rental_date'),
+                (2,  'rental_status'),
+                (3,  'city_id'),
+                (4,  'city'),
+                (5,  'category_id'),
+                (6,  'category_name'),
+                (7,  'film_title'),
+                (8,  'customer_id'),
+                (9,  'customer_name'),
+                (10, 'store_id')
         ) AS f (position, field)
 
     UNION ALL

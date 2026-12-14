@@ -287,8 +287,8 @@ rental
 | Table | Data Provided for the Detailed Table | Data Provided for the Summary Table |
 |-------|--------------------------------------|-------------------------------------|
 | `rental` | One row per rental event (`rental_id`, `rental_date`) | The rows counted to find the category with the most rentals in each city |
-| `category` | The category `name` of each rental | The category being ranked within each city |
-| `city` | The `city` of the customer who made each rental | The city used to group the rentals |
+| `category` | The `category_id` and category `name` of each rental | The category (`category_id`, `name`) being ranked within each city |
+| `city` | The `city_id` and `city` of the customer who made each rental | The city (`city_id`, `city`) used to group the rentals |
 | `inventory` | Connects each rental to a film (`film_id`) | Connects each rental to a film so it can be assigned a category |
 | `film_category` | Maps each rented film to its category | Assigns each counted rental to a category |
 | `customer` | Identifies who made each rental (`customer_id`) | Connects each counted rental to a customer address |
